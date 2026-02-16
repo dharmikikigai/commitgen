@@ -1,0 +1,15 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npm init:*)",
+      "Bash(npm install:*)",
+      "Bash(chmod:*)",
+      "Bash(node bin/commitgen.js:*)",
+      "Bash(source:*)",
+      "Bash(nvm ls:*)",
+      "Bash(nvm use:*)",
+      "Bash(echo:*)",
+      "Bash(git init:*)"
+    ]
+  }
+}
