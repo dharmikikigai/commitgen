@@ -1,5 +1,5 @@
 #!/usr/bin/env node
 
-import { run } from '../src/index.js';
+const { run } = require('../src/index');
 
 run();

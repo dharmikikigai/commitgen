@@ -1,13 +1,14 @@
-import { execSync, execFileSync } from 'node:child_process';
-import { program } from 'commander';
-import chalk from 'chalk';
-import { select, input } from '@inquirer/prompts';
+'use strict';
 
+const { execSync, execFileSync } = require('child_process');
+const readline = require('readline');
+const { program } = require('commander');
+const chalk = require('chalk');
 
 function checkClaudeCLI() {
   try {
     execFileSync('claude', ['--version'], { stdio: 'pipe' });
-  } catch {
+  } catch (e) {
     console.error(chalk.red('Error: Claude Code CLI is not installed or not in PATH.'));
     console.error(chalk.dim('Install it from: https://docs.anthropic.com/en/docs/claude-code'));
     process.exit(1);
@@ -18,7 +19,7 @@ function getStagedDiff() {
   try {
     const diff = execSync('git diff --cached', { encoding: 'utf-8' });
     return diff.trim();
-  } catch {
+  } catch (e) {
     console.error(chalk.red('Error: Not a git repository or git is not installed.'));
     process.exit(1);
   }
@@ -43,7 +44,7 @@ Do NOT wrap the message in a code block or quotes. Output ONLY the raw commit me
 ${diff}`;
 }
 
-async function generateMessage(diff, short) {
+function generateMessage(diff, short) {
   const prompt = buildPrompt(diff, short);
   try {
     const result = execFileSync('claude', ['-p', prompt], {
@@ -56,27 +57,27 @@ async function generateMessage(diff, short) {
     if (err.killed) {
       throw new Error('Claude CLI timed out after 60 seconds.');
     }
-    throw new Error(`Claude CLI failed: ${err.message}`);
+    throw new Error('Claude CLI failed: ' + err.message);
   }
 }
 
 function formatBox(message) {
   const lines = message.split('\n');
-  const maxLen = Math.max(...lines.map((l) => l.length));
+  const maxLen = Math.max.apply(null, lines.map(function (l) { return l.length; }));
   const width = Math.min(Math.max(maxLen + 4, 40), 80);
-  const top = chalk.cyan('╭' + '─'.repeat(width - 2) + '╮');
-  const bottom = chalk.cyan('╰' + '─'.repeat(width - 2) + '╯');
-  const empty = chalk.cyan('│') + ' '.repeat(width - 2) + chalk.cyan('│');
+  const top = chalk.cyan('\u256D' + '\u2500'.repeat(width - 2) + '\u256E');
+  const bottom = chalk.cyan('\u2570' + '\u2500'.repeat(width - 2) + '\u256F');
+  const empty = chalk.cyan('\u2502') + ' '.repeat(width - 2) + chalk.cyan('\u2502');
 
-  const body = lines.map((line) => {
+  const body = lines.map(function (line) {
     const padded = line.padEnd(width - 4);
-    return chalk.cyan('│') + '  ' + chalk.white(padded) + chalk.cyan('│');
+    return chalk.cyan('\u2502') + '  ' + chalk.white(padded) + chalk.cyan('\u2502');
   });
 
   console.log();
   console.log(top);
   console.log(empty);
-  body.forEach((l) => console.log(l));
+  body.forEach(function (l) { console.log(l); });
   console.log(empty);
   console.log(bottom);
   console.log();
@@ -86,62 +87,92 @@ function commitChanges(message) {
   try {
     execFileSync('git', ['commit', '-m', message], { stdio: 'inherit' });
     return true;
-  } catch {
+  } catch (e) {
     return false;
   }
 }
 
-async function promptUser(message, dryRun) {
-  while (true) {
-    const action = await select({
-      message: 'What would you like to do?',
-      choices: [
-        { name: 'Commit', value: 'commit', description: 'Create the commit with this message' },
-        { name: 'Edit', value: 'edit', description: 'Edit the message before committing' },
-        { name: 'Regenerate', value: 'regenerate', description: 'Generate a new message' },
-        { name: 'Cancel', value: 'cancel', description: 'Abort without committing' },
-      ],
+function ask(rl, question) {
+  return new Promise(function (resolve) {
+    rl.question(question, function (answer) {
+      resolve(answer.trim());
     });
-
-    switch (action) {
-      case 'commit':
-        if (dryRun) {
-          console.log(chalk.yellow('\n[dry-run] Would commit with message:'));
-          console.log(chalk.dim(message));
-        } else {
-          const ok = commitChanges(message);
-          if (ok) {
-            console.log(chalk.green('\nCommit created successfully!'));
-          } else {
-            console.error(chalk.red('\nFailed to create commit.'));
-          }
-        }
-        return null;
-
-      case 'edit': {
-        const edited = await input({
-          message: 'Edit commit message:',
-          default: message,
-        });
-        const trimmed = edited.trim();
-        if (trimmed) {
-          message = trimmed;
-          formatBox(message);
-        }
-        break;
-      }
-
-      case 'regenerate':
-        return 'regenerate';
-
-      case 'cancel':
-        console.log(chalk.dim('\nCancelled.'));
-        return null;
-    }
-  }
+  });
 }
 
-export async function run() {
+function promptUser(message, dryRun) {
+  var rl = readline.createInterface({
+    input: process.stdin,
+    output: process.stdout,
+  });
+
+  function showMenu() {
+    console.log(chalk.bold('What would you like to do?'));
+    console.log('  ' + chalk.cyan('1') + ' Commit');
+    console.log('  ' + chalk.cyan('2') + ' Edit');
+    console.log('  ' + chalk.cyan('3') + ' Regenerate');
+    console.log('  ' + chalk.cyan('4') + ' Cancel');
+  }
+
+  return new Promise(function (resolve) {
+    function loop() {
+      showMenu();
+      ask(rl, chalk.bold('> ')).then(function (answer) {
+        switch (answer) {
+          case '1':
+          case 'commit':
+            if (dryRun) {
+              console.log(chalk.yellow('\n[dry-run] Would commit with message:'));
+              console.log(chalk.dim(message));
+            } else {
+              var ok = commitChanges(message);
+              if (ok) {
+                console.log(chalk.green('\nCommit created successfully!'));
+              } else {
+                console.error(chalk.red('\nFailed to create commit.'));
+              }
+            }
+            rl.close();
+            resolve(null);
+            break;
+
+          case '2':
+          case 'edit':
+            ask(rl, chalk.bold('New commit message: ')).then(function (edited) {
+              if (edited) {
+                message = edited;
+                formatBox(message);
+              }
+              loop();
+            });
+            break;
+
+          case '3':
+          case 'regenerate':
+            rl.close();
+            resolve('regenerate');
+            break;
+
+          case '4':
+          case 'cancel':
+            console.log(chalk.dim('\nCancelled.'));
+            rl.close();
+            resolve(null);
+            break;
+
+          default:
+            console.log(chalk.yellow('Please enter 1-4 or the action name.'));
+            loop();
+            break;
+        }
+      });
+    }
+
+    loop();
+  });
+}
+
+function run() {
   program
     .name('commitgen')
     .description('AI-powered commit message generator using Claude Code')
@@ -150,26 +181,24 @@ export async function run() {
     .option('-d, --dry-run', 'Preview without actually committing')
     .parse();
 
-  const opts = program.opts();
+  var opts = program.opts();
 
   checkClaudeCLI();
 
-  const diff = getStagedDiff();
+  var diff = getStagedDiff();
   if (!diff) {
     console.log(chalk.yellow('No staged changes found. Stage files with `git add` first.'));
     process.exit(0);
   }
 
-  console.log(chalk.dim(`Found staged changes (${diff.split('\n').length} lines of diff)`));
+  console.log(chalk.dim('Found staged changes (' + diff.split('\n').length + ' lines of diff)'));
 
-  let shouldRegenerate = true;
-
-  while (shouldRegenerate) {
+  function generate() {
     console.log(chalk.cyan('Generating commit message with Claude...'));
 
-    let message;
+    var message;
     try {
-      message = await generateMessage(diff, opts.short);
+      message = generateMessage(diff, opts.short);
       console.log(chalk.green('Commit message generated'));
     } catch (err) {
       console.error(chalk.red(err.message));
@@ -178,7 +207,14 @@ export async function run() {
 
     formatBox(message);
 
-    const result = await promptUser(message, opts.dryRun);
-    shouldRegenerate = result === 'regenerate';
+    promptUser(message, opts.dryRun).then(function (result) {
+      if (result === 'regenerate') {
+        generate();
+      }
+    });
   }
+
+  generate();
 }
+
+module.exports = { run };
