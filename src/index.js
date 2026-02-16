@@ -2,7 +2,7 @@ import { execSync, execFileSync } from 'node:child_process';
 import { program } from 'commander';
 import chalk from 'chalk';
 import { select, input } from '@inquirer/prompts';
-import ora from 'ora';
+
 
 function checkClaudeCLI() {
   try {
@@ -165,17 +165,14 @@ export async function run() {
   let shouldRegenerate = true;
 
   while (shouldRegenerate) {
-    const spinner = ora({
-      text: 'Generating commit message with Claude...',
-      color: 'cyan',
-    }).start();
+    console.log(chalk.cyan('Generating commit message with Claude...'));
 
     let message;
     try {
       message = await generateMessage(diff, opts.short);
-      spinner.succeed('Commit message generated');
+      console.log(chalk.green('Commit message generated'));
     } catch (err) {
-      spinner.fail(err.message);
+      console.error(chalk.red(err.message));
       process.exit(1);
     }
 

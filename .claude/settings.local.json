@@ -9,7 +9,8 @@
       "Bash(nvm ls:*)",
       "Bash(nvm use:*)",
       "Bash(echo:*)",
-      "Bash(git init:*)"
+      "Bash(git init:*)",
+      "Bash(npm uninstall:*)"
     ]
   }
 }
